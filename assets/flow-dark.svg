@@ -1,0 +1,38 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 430" width="1200" height="430" role="img" aria-label="Flow: at boot the systemd unit gets the client secret from the TPM, infisical-env logs in to Infisical and exports the secrets to a tmpfs env file, then docker compose starts the stack.">
+<style>.mono{font-family:ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", "DejaVu Sans Mono", monospace;} .h{font-size:16px;font-weight:700;fill:#e6edf3;} .s{font-size:13px;fill:#8b949e;} .l{font-size:13px;fill:#8b949e;}</style>
+<defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#8b949e"/></marker></defs>
+<rect x="24" y="170" width="212" height="96" rx="10" fill="#161b22" stroke="#30363d" stroke-width="2"/>
+<text x="130.0" y="213.0" text-anchor="middle" class="mono h">boot</text>
+<text x="130.0" y="233.0" text-anchor="middle" class="mono s">multi-user.target</text>
+<rect x="260" y="170" width="212" height="96" rx="10" fill="#161b22" stroke="#3fb950" stroke-width="2"/>
+<text x="366.0" y="213.0" text-anchor="middle" class="mono h">infisical-env@myapp</text>
+<text x="366.0" y="233.0" text-anchor="middle" class="mono s">systemd oneshot unit</text>
+<circle cx="260" cy="170" r="13" fill="#3fb950"/><text x="260" y="175" text-anchor="middle" class="mono" font-size="14" font-weight="700" fill="#0a0e13">1</text>
+<rect x="496" y="170" width="212" height="96" rx="10" fill="#161b22" stroke="#3fb950" stroke-width="2"/>
+<text x="602.0" y="213.0" text-anchor="middle" class="mono h">infisical-env</text>
+<text x="602.0" y="233.0" text-anchor="middle" class="mono s">login, then export</text>
+<circle cx="496" cy="170" r="13" fill="#3fb950"/><text x="496" y="175" text-anchor="middle" class="mono" font-size="14" font-weight="700" fill="#0a0e13">2</text>
+<rect x="732" y="170" width="212" height="96" rx="10" fill="#161b22" stroke="#56d4dd" stroke-width="2"/>
+<text x="838.0" y="204.0" text-anchor="middle" class="mono h">/run/infisical/</text>
+<text x="838.0" y="224.0" text-anchor="middle" class="mono s">myapp.env</text>
+<text x="838.0" y="242.0" text-anchor="middle" class="mono s">tmpfs, mode 0600</text>
+<circle cx="732" cy="170" r="13" fill="#56d4dd"/><text x="732" y="175" text-anchor="middle" class="mono" font-size="14" font-weight="700" fill="#0a0e13">3</text>
+<rect x="968" y="170" width="212" height="96" rx="10" fill="#161b22" stroke="#56d4dd" stroke-width="2"/>
+<text x="1074.0" y="213.0" text-anchor="middle" class="mono h">docker compose up</text>
+<text x="1074.0" y="233.0" text-anchor="middle" class="mono s">env_file: myapp.env</text>
+<circle cx="968" cy="170" r="13" fill="#56d4dd"/><text x="968" y="175" text-anchor="middle" class="mono" font-size="14" font-weight="700" fill="#0a0e13">4</text>
+<line x1="239" y1="218.0" x2="256" y2="218.0" stroke="#8b949e" stroke-width="2" marker-end="url(#a)"/>
+<line x1="475" y1="218.0" x2="492" y2="218.0" stroke="#8b949e" stroke-width="2" marker-end="url(#a)"/>
+<line x1="711" y1="218.0" x2="728" y2="218.0" stroke="#8b949e" stroke-width="2" marker-end="url(#a)"/>
+<line x1="947" y1="218.0" x2="964" y2="218.0" stroke="#8b949e" stroke-width="2" marker-end="url(#a)"/>
+<rect x="496" y="30" width="212" height="80" rx="10" fill="#161b22" stroke="#30363d" stroke-width="2"/>
+<text x="602.0" y="65.0" text-anchor="middle" class="mono h">Infisical API</text>
+<text x="602.0" y="85.0" text-anchor="middle" class="mono s">machine identity</text>
+<line x1="602.0" y1="114" x2="602.0" y2="166" stroke="#8b949e" stroke-width="2" marker-start="url(#a)" marker-end="url(#a)"/>
+<text x="614.0" y="146" class="mono l">HTTPS, access token</text>
+<rect x="260" y="326" width="212" height="80" rx="10" fill="#161b22" stroke="#30363d" stroke-width="2"/>
+<text x="366.0" y="361.0" text-anchor="middle" class="mono h">TPM 2.0</text>
+<text x="366.0" y="381.0" text-anchor="middle" class="mono s">sealed client secret</text>
+<line x1="366.0" y1="322" x2="366.0" y2="270" stroke="#8b949e" stroke-width="2" marker-end="url(#a)"/>
+<text x="378.0" y="300" class="mono l">decrypted in RAM, only while the unit runs</text>
+</svg>

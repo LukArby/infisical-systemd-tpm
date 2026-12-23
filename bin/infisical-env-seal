@@ -1,0 +1,78 @@
+#!/usr/bin/env bash
+# infisical-env-seal: seal the machine identity's client secret with the TPM.
+#
+# Usage: infisical-env-seal [--output PATH]
+#
+# Prompts for the secret without echoing it and writes an encrypted credential
+# that only this machine's TPM can open. The plaintext never touches the disk
+# and never appears on a command line.
+#
+# The credential is bound to the TPM but to no PCR (--tpm2-pcrs=), so firmware,
+# kernel and hypervisor updates do not make it unreadable. A cleared or
+# replaced TPM does: see "Recovery" in the README.
+
+set -Eeuo pipefail
+umask 077
+
+readonly PROG='infisical-env-seal'
+readonly CREDENTIAL_NAME='infisical-client-secret'
+
+die() {
+  printf '[%s] error: %s\n' "$PROG" "$*" >&2
+  exit 1
+}
+usage() {
+  printf 'Usage: %s [--output PATH]\n' "$PROG" >&2
+  exit 2
+}
+
+out="/etc/credstore.encrypted/$CREDENTIAL_NAME.cred"
+while (($#)); do
+  case "$1" in
+    --output)
+      (($# >= 2)) || usage
+      out="$2"
+      shift
+      ;;
+    *) usage ;;
+  esac
+  shift
+done
+
+# Ask systemd whether a TPM 2.0 can be used for credentials. A full "yes" also
+# requires firmware (UEFI) support, which a BIOS-booted VM with a virtual TPM
+# lacks while still being perfectly able to seal and unseal. What sealing needs
+# is the kernel driver, the tpm subsystem and the TPM libraries.
+has_tpm2() {
+  local report
+  report="$(systemd-creds has-tpm2 2>/dev/null || true)"
+  [[ -n $report ]] || report="$(systemd-analyze has-tpm2 2>/dev/null || true)"
+  [[ $report == yes* ]] && return 0
+  grep -qxF -- '+driver' <<<"$report" &&
+    grep -qxF -- '+subsystem' <<<"$report" &&
+    grep -qxF -- '+libraries' <<<"$report"
+}
+
+command -v systemd-creds >/dev/null || die "systemd-creds not found (needs systemd 250 or newer)"
+has_tpm2 ||
+  die "systemd reports no usable TPM 2.0 (check 'systemd-creds has-tpm2'); without one, use CLIENT_SECRET_FILE (see README, 'Without a TPM')"
+
+secret=''
+if [[ -t 0 ]]; then
+  read -rs -p 'Client secret (input hidden): ' secret
+  printf '\n' >&2
+else
+  read -r secret || true
+fi
+[[ -n $secret ]] || die "empty secret, nothing written"
+
+install -d -m 700 "$(dirname "$out")"
+tmp="$(mktemp "$out.tmp.XXXXXX")"
+trap 'rm -f "$tmp"' EXIT
+printf '%s' "$secret" |
+  systemd-creds encrypt --with-key=tpm2 --tpm2-pcrs= --name="$CREDENTIAL_NAME" - "$tmp" ||
+  die "systemd-creds could not seal the secret"
+unset secret
+chmod 600 "$tmp"
+mv -f "$tmp" "$out"
+printf '[%s] sealed credential written to %s\n' "$PROG" "$out"

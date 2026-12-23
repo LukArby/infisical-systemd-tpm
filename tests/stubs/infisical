@@ -1,0 +1,29 @@
+#!/usr/bin/env bash
+# Test stub for the Infisical CLI. Records how it was called, then plays back
+# canned output selected by STUB_LOGIN / STUB_EXPORT.
+{
+  printf 'infisical ARGV:'
+  printf ' %s' "$@"
+  printf '\n'
+  printf 'infisical ENV: CLIENT_ID=%s CLIENT_SECRET=%s TOKEN=%s\n' \
+    "${INFISICAL_UNIVERSAL_AUTH_CLIENT_ID-}" \
+    "${INFISICAL_UNIVERSAL_AUTH_CLIENT_SECRET-}" \
+    "${INFISICAL_TOKEN-}"
+} >>"$STUB_LOG"
+
+case "${1-}" in
+  login)
+    case "${STUB_LOGIN:-ok}" in
+      ok) printf 'stub-access-token\n' ;;
+      empty) ;;
+      *) echo "stub: login refused" >&2; exit 1 ;;
+    esac
+    ;;
+  export)
+    case "${STUB_EXPORT:-ok}" in
+      ok) printf "DB_PASSWORD='s3cr3t value'\nAPI_KEY='abc=123'\n" ;;
+      empty) ;;
+      fail) echo "stub: export failed" >&2; exit 1 ;;
+    esac
+    ;;
+esac

@@ -1,0 +1,184 @@
+#!/usr/bin/env bash
+# infisical-env: render a stack's secrets from Infisical into a tmpfs env file.
+#
+# Usage: infisical-env [--no-up] <stack>
+#
+#   --no-up   render the env file only, do not run "docker compose up"
+#
+# Reads   $CONFIG_DIR/infisical-env.conf   (global settings)
+#         $CONFIG_DIR/<stack>.conf         (per-stack settings, may be empty)
+# Writes  $OUT_DIR/<stack>.env             (mode 0600, replaced atomically)
+#
+# The machine identity's client secret comes from systemd's credential
+# directory (LoadCredentialEncrypted=, sealed by the TPM) or, as an explicit
+# fallback, from CLIENT_SECRET_FILE. It is handed to the Infisical CLI through
+# the environment, never on the command line, and is never printed.
+#
+# Fails safe: if anything goes wrong the existing env file is left as it was
+# and the stack is not recreated.
+
+set -Eeuo pipefail
+umask 077
+
+readonly PROG='infisical-env'
+readonly CONFIG_DIR="${INFISICAL_ENV_CONFIG_DIR:-/etc/infisical-env}"
+readonly CREDENTIAL_NAME='infisical-client-secret'
+
+log() { printf '[%s] %s\n' "$PROG" "$*"; }
+die() {
+  printf '[%s] error: %s\n' "$PROG" "$*" >&2
+  exit 1
+}
+usage() {
+  printf 'Usage: %s [--no-up] <stack>\n' "$PROG" >&2
+  exit 2
+}
+
+# A conf file is sourced, usually as root, so it must not be editable by
+# anyone other than its owner, and its owner must be root or the caller.
+check_conf() {
+  local file="$1" mode owner
+  [[ ! -L $file ]] || die "refusing $file: it is a symlink"
+  [[ -f $file && -r $file ]] || die "config file not found or unreadable: $file"
+  mode="$(stat -c '%a' "$file")"
+  owner="$(stat -c '%u' "$file")"
+  ((8#$mode & 8#022)) && die "refusing $file: writable by group or others (mode $mode)"
+  [[ $owner == 0 || $owner == "$EUID" ]] ||
+    die "refusing $file: owned by uid $owner, expected root or uid $EUID"
+  return 0
+}
+
+read_client_secret() {
+  local file mode owner
+  if [[ -n ${CREDENTIALS_DIRECTORY-} && -r $CREDENTIALS_DIRECTORY/$CREDENTIAL_NAME ]]; then
+    file="$CREDENTIALS_DIRECTORY/$CREDENTIAL_NAME"
+  elif [[ -n $CLIENT_SECRET_FILE ]]; then
+    file="$CLIENT_SECRET_FILE"
+    [[ -f $file && -r $file ]] || die "CLIENT_SECRET_FILE not found or unreadable: $file"
+    mode="$(stat -c '%a' "$file")"
+    owner="$(stat -c '%u' "$file")"
+    ((8#$mode & 8#077)) && die "refusing $file: accessible by group or others (mode $mode)"
+    [[ $owner == 0 || $owner == "$EUID" ]] ||
+      die "refusing $file: owned by uid $owner, expected root or uid $EUID"
+  else
+    die "no client secret: systemd credential '$CREDENTIAL_NAME' is not loaded and CLIENT_SECRET_FILE is not set"
+  fi
+  client_secret="$(<"$file")"
+  [[ -n $client_secret ]] || die "client secret is empty: $file"
+}
+
+wait_for_api() {
+  local deadline=$((SECONDS + WAIT_SECONDS))
+  until curl -fsS -o /dev/null --max-time 5 "$INFISICAL_API_URL/status" 2>/dev/null; do
+    ((SECONDS >= deadline)) && die "Infisical API not reachable at $INFISICAL_API_URL after ${WAIT_SECONDS}s"
+    sleep 2
+  done
+}
+
+# ---------------------------------------------------------------- arguments
+
+no_up=0
+stack=''
+while (($#)); do
+  case "$1" in
+    --no-up) no_up=1 ;;
+    -h | --help) usage ;;
+    -*) usage ;;
+    *)
+      [[ -z $stack ]] || usage
+      stack="$1"
+      ;;
+  esac
+  shift
+done
+[[ $stack =~ ^[a-z0-9][a-z0-9_.-]*$ ]] || usage
+# The global settings file is named after the program; it is not a stack.
+[[ $stack != "$PROG" ]] || usage
+
+# ---------------------------------------------------------------- settings
+
+# Defaults are assigned here so nothing leaks in from the caller's environment.
+INFISICAL_API_URL=''
+CLIENT_ID=''
+PROJECT_ID=''
+ENVIRONMENT='prod'
+OUT_DIR='/run/infisical'
+WAIT_SECONDS=180
+CLIENT_SECRET_FILE=''
+SECRET_PATH="/$stack"
+COMPOSE_DIR=''
+
+check_conf "$CONFIG_DIR/$PROG.conf"
+check_conf "$CONFIG_DIR/$stack.conf"
+# shellcheck source=/dev/null
+source "$CONFIG_DIR/$PROG.conf"
+# shellcheck source=/dev/null
+source "$CONFIG_DIR/$stack.conf"
+
+for required in INFISICAL_API_URL CLIENT_ID PROJECT_ID; do
+  [[ -n ${!required} ]] || die "$required is not set (see $CONFIG_DIR/$PROG.conf)"
+done
+[[ $WAIT_SECONDS =~ ^[0-9]+$ ]] || die "WAIT_SECONDS must be a number, got '$WAIT_SECONDS'"
+INFISICAL_API_URL="${INFISICAL_API_URL%/}"
+
+command -v infisical >/dev/null || die "infisical CLI not found in PATH"
+
+client_secret=''
+read_client_secret
+
+# ---------------------------------------------------------------- render
+
+wait_for_api
+
+export INFISICAL_DISABLE_UPDATE_CHECK=true
+
+token="$(
+  INFISICAL_UNIVERSAL_AUTH_CLIENT_ID="$CLIENT_ID" \
+    INFISICAL_UNIVERSAL_AUTH_CLIENT_SECRET="$client_secret" \
+    infisical login --method=universal-auth --domain="$INFISICAL_API_URL" --silent --plain
+)" || die "login to Infisical failed for client id $CLIENT_ID"
+unset client_secret
+[[ -n $token ]] || die "login to Infisical returned no access token"
+
+# The output directory holds every stack's secrets and is written to as root:
+# it must be a real directory that only root (or the caller) controls.
+[[ ! -L $OUT_DIR ]] || die "refusing OUT_DIR $OUT_DIR: it is a symlink"
+if [[ -e $OUT_DIR ]]; then
+  [[ -d $OUT_DIR ]] || die "refusing OUT_DIR $OUT_DIR: not a directory"
+  out_owner="$(stat -c '%u' "$OUT_DIR")"
+  [[ $out_owner == 0 || $out_owner == "$EUID" ]] ||
+    die "refusing OUT_DIR $OUT_DIR: owned by uid $out_owner, expected root or uid $EUID"
+fi
+install -d -m 700 "$OUT_DIR"
+
+out="$OUT_DIR/$stack.env"
+# A run that was killed outright cannot clean up after itself: remove what it
+# may have left behind for this stack.
+rm -f "$OUT_DIR/.$stack.env.tmp."*
+tmp="$(mktemp "$OUT_DIR/.$stack.env.tmp.XXXXXX")"
+trap 'rm -f "$tmp"' EXIT
+
+INFISICAL_TOKEN="$token" infisical export --format=dotenv \
+  --projectId="$PROJECT_ID" --env="$ENVIRONMENT" --path="$SECRET_PATH" \
+  --domain="$INFISICAL_API_URL" >"$tmp" ||
+  die "export failed for project $PROJECT_ID, env $ENVIRONMENT, path $SECRET_PATH; existing file left untouched"
+unset token
+
+count="$(grep -c '=' "$tmp" || true)"
+((count > 0)) ||
+  die "export returned no secrets for path $SECRET_PATH; existing file left untouched"
+
+chmod 600 "$tmp"
+mv -f "$tmp" "$out"
+log "$stack: wrote $out ($count variables)"
+
+# ---------------------------------------------------------------- start
+
+if ((no_up)) || [[ -z $COMPOSE_DIR ]]; then
+  exit 0
+fi
+[[ -d $COMPOSE_DIR ]] || die "COMPOSE_DIR does not exist: $COMPOSE_DIR"
+command -v docker >/dev/null || die "docker not found in PATH"
+cd "$COMPOSE_DIR"
+docker compose up -d --force-recreate || die "$stack: docker compose up failed in $COMPOSE_DIR"
+log "$stack: stack started from $COMPOSE_DIR"

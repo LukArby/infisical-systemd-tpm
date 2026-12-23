@@ -1,0 +1,24 @@
+# /opt/stacks/myapp/compose.yaml
+#
+# The env file is rendered by infisical-env@myapp.service before this stack
+# starts. Reference it with env_file and use the FINAL variable names in
+# Infisical: env_file feeds the container's environment, it does not feed
+# ${...} interpolation in this file.
+
+services:
+  app:
+    image: ghcr.io/example/myapp:1.0.0
+    restart: unless-stopped
+    env_file:
+      - /run/infisical/myapp.env
+
+  db:
+    image: postgres:17
+    restart: unless-stopped
+    env_file:
+      - /run/infisical/myapp.env
+    volumes:
+      - db-data:/var/lib/postgresql/data
+
+volumes:
+  db-data:

@@ -1,0 +1,28 @@
+# One instance per Docker Compose stack:
+#   systemctl enable --now infisical-env@myapp.service
+# renders /run/infisical/myapp.env from Infisical, then starts the stack.
+
+[Unit]
+Description=Render secrets from Infisical and start the %i stack
+Documentation=https://github.com/LukArby/infisical-systemd-tpm
+After=docker.service network-online.target
+Wants=network-online.target
+Requires=docker.service
+# Stop retrying after 5 failed starts within 10 minutes. This catches fast,
+# permanent failures (wrong client ID, revoked secret). A slow failure such as
+# an unreachable API takes minutes per attempt and keeps being retried.
+# After the limit is hit: systemctl reset-failed 'infisical-env@*.service'
+StartLimitIntervalSec=10min
+StartLimitBurst=5
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/local/bin/infisical-env %i
+Restart=on-failure
+RestartSec=15
+# Exit status 2 is a usage error (bad stack name): retrying cannot fix it.
+RestartPreventExitStatus=2
+
+[Install]
+WantedBy=multi-user.target

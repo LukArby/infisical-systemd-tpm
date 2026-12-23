@@ -1,0 +1,8 @@
+#!/usr/bin/env bash
+# Test stub for curl: records the call, succeeds unless STUB_CURL=fail.
+{
+  printf 'curl ARGV:'
+  printf ' %s' "$@"
+  printf '\n'
+} >>"$STUB_LOG"
+[[ ${STUB_CURL:-ok} == ok ]] || exit 22

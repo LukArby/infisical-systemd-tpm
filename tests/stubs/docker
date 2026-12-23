@@ -1,0 +1,9 @@
+#!/usr/bin/env bash
+# Test stub for docker: records arguments and working directory.
+{
+  printf 'docker ARGV:'
+  printf ' %s' "$@"
+  printf '\n'
+  printf 'docker CWD: %s\n' "$PWD"
+} >>"$STUB_LOG"
+[[ ${STUB_DOCKER:-ok} == ok ]] || exit 1
