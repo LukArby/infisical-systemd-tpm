@@ -17,3 +17,7 @@ jobs:
         run: shellcheck bin/* install.sh uninstall.sh tests/run.sh tests/stubs/*
       - name: Tests
         run: tests/run.sh
+      - name: Diagram is up to date
+        run: |
+          python3 tools/make_diagrams.py
+          git diff --exit-code docs/images

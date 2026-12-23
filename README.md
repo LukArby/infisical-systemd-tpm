@@ -12,12 +12,9 @@ A small systemd unit that pulls a Docker Compose stack's secrets from [Infisical
 
 No `.env` files on disk, no long-running agent, no secrets in Git. It is not a vault for the running host: read [what it protects and what it does not](#what-this-protects-and-what-it-does-not) before relying on it.
 
-<p align="center">
-<picture>
-<source media="(prefers-color-scheme: dark)" srcset="assets/flow-dark.svg">
-<img src="assets/flow-light.svg" alt="Flow: at boot the systemd unit gets the client secret from the TPM, infisical-env logs in to Infisical and exports the secrets to a tmpfs env file, then docker compose starts the stack." width="100%">
-</picture>
-</p>
+![Flow: at boot the systemd unit gets the client secret from the TPM, infisical-env logs in to Infisical and exports the secrets to a tmpfs env file, then docker compose starts the stack](docs/images/flow.svg)
+
+The picture has an editable source, [`docs/images/flow.drawio`](docs/images/flow.drawio), that opens in [draw.io](https://app.diagrams.net/). Both come from `python3 tools/make_diagrams.py`.
 
 ## Contents
 
